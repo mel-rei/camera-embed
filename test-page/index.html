@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>画像認識テストページ</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <main class="app-shell">
+    <section class="stage" id="stage">
+      <video id="cameraVideo" class="stage-layer" playsinline muted autoplay></video>
+      <canvas id="photoCanvas" class="stage-layer hidden"></canvas>
+      <div id="colorOverlay" class="stage-layer color-overlay hidden"></div>
+      <canvas id="scCanvas" class="stage-layer sc-layer hidden" width="512" height="512"></canvas>
+      <video id="scVideo" class="stage-layer sc-layer hidden" playsinline muted loop autoplay></video>
+      <div id="resultLabel" class="result-label hidden"></div>
+      <div id="statusBadge" class="status-badge">モデル読込中...</div>
+    </section>
+
+    <section class="controls">
+      <div class="primary-actions">
+        <button id="shutterBtn" type="button" class="btn btn-primary" disabled>撮影して認識</button>
+        <button id="retakeBtn" type="button" class="btn btn-secondary hidden">カメラへ戻る</button>
+      </div>
+
+      <div class="slider-row">
+        <label for="opacityRange">SC不透明度: <span id="opacityValue">75%</span></label>
+        <input id="opacityRange" type="range" min="0" max="100" value="75" />
+      </div>
+
+      <div id="manualFallback" class="manual-fallback hidden">
+        <p class="fallback-note">検出モデルを読み込めませんでした。手動分類で表示と保存を検証できます。</p>
+        <div class="manual-buttons">
+          <button type="button" class="btn btn-manual" data-category="person">人</button>
+          <button type="button" class="btn btn-manual" data-category="food">食べ物</button>
+          <button type="button" class="btn btn-manual" data-category="animal">動物</button>
+          <button type="button" class="btn btn-manual" data-category="object">物</button>
+          <button type="button" class="btn btn-manual" data-category="unknown">不明</button>
+        </div>
+      </div>
+
+      <details class="settings-panel" id="settingsPanel">
+        <summary>保存先設定（Apps Script 受付）</summary>
+        <div class="settings-body">
+          <label>
+            受付URL
+            <input id="endpointInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" />
+          </label>
+          <label>
+            トークン
+            <input id="tokenInput" type="password" placeholder="許可トークンを入力" autocomplete="off" />
+          </label>
+          <label>
+            端末ラベル（任意）
+            <input id="deviceLabelInput" type="text" maxlength="64" placeholder="test-phone-1" autocomplete="off" />
+          </label>
+          <div class="settings-actions">
+            <button id="saveSettingsBtn" type="button" class="btn btn-secondary">設定を保存</button>
+            <span id="saveNotice" class="save-notice"></span>
+          </div>
+        </div>
+      </details>
+
+      <div id="logLine" class="log-line">準備中</div>
+    </section>
+  </main>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
+

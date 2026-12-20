@@ -1,0 +1,46 @@
+{
+  "basePath": "../assets/sc/",
+  "categories": {
+    "person": {
+      "fps": 24,
+      "frames": [],
+      "video": {
+        "webm": "",
+        "mov": ""
+      }
+    },
+    "food": {
+      "fps": 12,
+      "frames": [],
+      "video": {
+        "webm": "",
+        "mov": ""
+      }
+    },
+    "animal": {
+      "fps": 16,
+      "frames": [],
+      "video": {
+        "webm": "",
+        "mov": ""
+      }
+    },
+    "object": {
+      "fps": 15,
+      "frames": [],
+      "video": {
+        "webm": "",
+        "mov": ""
+      }
+    },
+    "unknown": {
+      "fps": 6,
+      "frames": [],
+      "video": {
+        "webm": "",
+        "mov": ""
+      }
+    }
+  }
+}
+

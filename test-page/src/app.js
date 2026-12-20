@@ -4,6 +4,10 @@ import { ScPlayer } from './sc-player.js';
 
 const STORAGE_KEY = 'sc_test_settings_v1';
 const UPLOAD_TIMEOUT_MS = 10000;
+// 中継（Cloudflare Worker）の URL。秘密情報ではないためコードに置ける。
+// トークンは Worker 側のシークレットで注入されるので、クライアントは
+// この URL へ送るだけでよい。保存済み設定や URL ハッシュ指定が優先される。
+const DEFAULT_ENDPOINT = 'https://camera-embed-relay.dakutakutakuto.workers.dev';
 
 const els = {
   cameraVideo: document.getElementById('cameraVideo'),
@@ -54,7 +58,7 @@ function generateUuid() {
 }
 
 function loadSettings() {
-  let settings = { endpoint: '', token: '', deviceLabel: '' };
+  let settings = { endpoint: DEFAULT_ENDPOINT, token: '', deviceLabel: '' };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
@@ -129,8 +133,11 @@ function resetToCameraView() {
 
 async function uploadTestResult(shotMeta, recognition) {
   const settings = getCurrentSettings();
-  if (!settings.endpoint || !settings.token) {
-    setLog('保存先未設定のため画面表示のみ実行しました');
+  // トークンは任意: 中継（Cloudflare Worker）経由では endpoint だけ設定し、
+  // トークンは中継側で付与される。直接 Apps Script へ送る場合は従来どおり
+  // トークン入力が必要（受付が AUTH_FAILED を返す）。
+  if (!settings.endpoint) {
+    setLog('保存先URL未設定のため画面表示のみ実行しました');
     return;
   }
   if (!/^https:\/\//i.test(settings.endpoint)) {

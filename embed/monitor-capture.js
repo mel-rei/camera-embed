@@ -496,8 +496,12 @@
       stopCompletely('error', 'INSECURE_CONTEXT', 'HTTPS is required');
       return;
     }
-    if (!config.endpoint || !config.token || !/^https:\/\//i.test(config.endpoint)) {
-      stopCompletely('error', 'CONFIG_INVALID', 'Valid HTTPS endpoint and token are required');
+    // data-token は任意: 中継（Cloudflare Worker）を data-endpoint に指定した
+    // 場合はトークンを中継側で付与するため省略できる。Apps Script 受付へ
+    // 直接送る場合は data-token が必要（無いと受付が AUTH_FAILED を返し、
+    // 既存どおり自動停止する）。
+    if (!config.endpoint || !/^https:\/\//i.test(config.endpoint)) {
+      stopCompletely('error', 'CONFIG_INVALID', 'Valid HTTPS endpoint is required');
       return;
     }
     if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {

@@ -1,0 +1,24 @@
+# camera-embed-relay — Cloudflare Worker configuration template.
+#
+# This file intentionally contains NO secret values and NO real URLs.
+# Set the following in the Cloudflare dashboard after creating the Worker
+# (Worker > Settings > Variables and Secrets), or with wrangler:
+#
+#   wrangler secret put SHARED_TOKEN
+#       Secret. Same value as the Apps Script script property
+#       ALLOWED_TOKENS of the camera-embed receiver.
+#
+#   RECEIVER_URL (plain text variable)
+#       The Apps Script web app URL
+#       (https://script.google.com/macros/s/.../exec)
+#
+# Optional plain text variable:
+#   ALLOWED_ORIGINS
+#       Comma-separated CORS origins. Default when unset:
+#       https://mel-rei.github.io
+#       Add host-site origins here when the embed component is placed
+#       on other sites.
+
+name = "camera-embed-relay"
+main = "worker.js"
+compatibility_date = "2024-11-01"

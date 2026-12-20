@@ -8,6 +8,7 @@ GitHub Pages（静的配信）＋ Google Apps Script（受付）＋ Google Drive
 - embed/monitor-capture.js : ホストサイトへ1行で差し込む内カメ撮影部品
 - test-page/ : 外カメ画像認識＋SC透かし踊り表示テストページ一式
 - assets/sc/manifest.json : SC踊り素材の定義ファイル
+- worker/ : Cloudflare Worker 中継（トークンをクライアントに持たせない構成用）
 
 ## 2. Apps Script 受付の構築手順
 
@@ -82,3 +83,19 @@ https://ユーザー名.github.io/リポジトリ名/test-page/#endpoint=URL&tok
 例: "frames": ["production/person/01.webp", "production/person/02.webp"]
 3. 透過動画（Chrome系向け WebM VP9+Alpha、Safari向け MOV HEVC+Alpha）を併用したい場合は、同じ分類の video.webm と video.mov に相対パスを指定します。非対応端末では自動で frames の連番画像へフォールバックします。
 
+
+## 7. 中継（Cloudflare Worker）経由の構成
+
+クライアントにトークンを入力させたくない場合は、受付の前に Cloudflare Worker
+中継（worker/）を置けます。
+
+- クライアントの設定は中継の URL だけです。
+  - テストページ: 受付URL欄に中継 URL を入力し、トークン欄は空のままにします。
+  - 埋め込み部品: data-endpoint に中継 URL を指定し、data-token は省略します。
+- トークンは中継のシークレット（SHARED_TOKEN）と Apps Script のスクリプト
+  プロパティ（ALLOWED_TOKENS）にだけ存在し、リポジトリやページには現れません。
+- 中継はクライアントの payload の token を上書きしてから受付へ転送し、受付の
+  JSON 応答をそのまま返します。デプロイ手順は worker/README-worker.md を
+  参照してください。
+- 中継を使わない直接構成も従来どおり使えます（その場合はクライアント側で
+  トークンの入力が必要です）。

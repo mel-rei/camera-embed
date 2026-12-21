@@ -27,6 +27,7 @@ const scPlayer = new ScPlayer(els.scCanvas, els.scVideo);
 let modelAvailable = false;
 let hasCapturedPhoto = false;
 let lastShotMeta = null;
+let shotSeq = 0;
 let currentSettings = { endpoint: DEFAULT_ENDPOINT, token: '', deviceLabel: '' };
 
 function setBadge(text) {
@@ -88,15 +89,16 @@ function getCurrentSettings() {
   return currentSettings;
 }
 
-function showResult(recognition) {
+function showResult(recognition, onDanceStart) {
   const meta = CATEGORY_META[recognition.category] || CATEGORY_META.unknown;
   els.colorOverlay.style.backgroundColor = meta.bgColor;
   els.colorOverlay.classList.remove('hidden');
 
-  scPlayer.play(meta.id);
+  scPlayer.play(meta.id, onDanceStart);
 }
 
 function resetToCameraView() {
+  shotSeq++;
   hasCapturedPhoto = false;
   lastShotMeta = null;
   scPlayer.stop();
@@ -178,9 +180,14 @@ function handleShutter() {
     els.shutterBtn.disabled = true;
 
     if (modelAvailable) {
+      const myShot = ++shotSeq;
+      setBadge('少々お待ちください');
       const recognition = recognizer.detect(els.photoCanvas);
-      setBadge('判定: ' + recognition.label_ja + '（検出数 ' + recognition.raw_detections.length + '）');
-      showResult(recognition);
+      showResult(recognition, () => {
+        if (myShot === shotSeq) {
+          setBadge('判定: ' + recognition.label_ja + '（検出数 ' + recognition.raw_detections.length + '）');
+        }
+      });
       uploadTestResult(lastShotMeta, recognition);
     }
   } catch (err) {

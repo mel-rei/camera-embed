@@ -68,7 +68,9 @@ export class ScPlayer {
     this.videoEl.classList.add('hidden');
   }
 
-  async play(category) {
+  // onStart は踊りが実際に表示され始めた時点で呼ばれる (素材の読み込み
+  // 待ちの間、呼び出し側が「少々お待ちください」を出すために使う)。
+  async play(category, onStart) {
     this.stop();
     const cat = this.manifest.categories && this.manifest.categories[category]
       ? category
@@ -79,7 +81,11 @@ export class ScPlayer {
     const basePath = this.manifest.basePath || '../assets/sc/';
 
     const videoPlayed = await this.tryPlayTransparentVideo(entry.video, basePath, cat);
-    if (videoPlayed || this.activeCategory !== cat) {
+    if (this.activeCategory !== cat) {
+      return;
+    }
+    if (videoPlayed) {
+      if (typeof onStart === 'function') onStart();
       return;
     }
 
@@ -94,6 +100,7 @@ export class ScPlayer {
     } else {
       this.startPlaceholderLoop(cat);
     }
+    if (typeof onStart === 'function') onStart();
   }
 
   pickSupportedVideoUrl(videoCfg, basePath) {
@@ -138,13 +145,11 @@ export class ScPlayer {
 
   async loadFrames(framePaths, basePath) {
     if (!Array.isArray(framePaths) || framePaths.length === 0) return [];
-    const results = [];
-    for (const rel of framePaths) {
-      const url = this.resolvePath(basePath, rel);
-      const img = await this.loadSingleImage(url);
-      if (img) results.push(img);
-    }
-    return results;
+    // 72枚を直列に読むと待ち時間が長いため、並列に読んで順序を保つ。
+    const loaded = await Promise.all(
+      framePaths.map((rel) => this.loadSingleImage(this.resolvePath(basePath, rel)))
+    );
+    return loaded.filter(Boolean);
   }
 
   loadSingleImage(url) {

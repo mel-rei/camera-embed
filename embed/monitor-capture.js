@@ -517,7 +517,7 @@
       diffCtx = diffCanvas.getContext('2d', { willReadFrequently: true });
     }
 
-    emitStatus('running', 'OK', 'Capture started');
+    emitStatus('running', 'OK', 'Capture started ' + (videoEl.videoWidth || 0) + 'x' + (videoEl.videoHeight || 0));
     timerId = setInterval(tick, config.intervalMs);
     setTimeout(tick, 500);
   }

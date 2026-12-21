@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>内カメ埋め込みテスト</title>
+<style>
+  body { font-family: sans-serif; margin: 16px; background: #111; color: #eee; }
+  h1 { font-size: 20px; }
+  #clock { font-size: 44px; font-weight: bold; margin: 16px 0; }
+  #log { font-size: 13px; line-height: 1.7; white-space: pre-wrap; word-break: break-all; }
+  .note { color: #aaa; font-size: 13px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<h1>内カメ埋め込みテスト</h1>
+<div id="clock">--:--:--</div>
+<p class="note">このページを開くと内カメが起動し、5秒ごとに撮影します。映像はこの画面には出ません（仕様どおり）。変化があったフレームと、30秒ごとの生存確認フレームが中継経由で Drive の SC用/captures に届きます。下のログは部品からの状態通知です。</p>
+<div id="log">起動待ち...</div>
+
+<script>
+  var logEl = document.getElementById('log');
+  var lines = [];
+  function stamp() {
+    var d = new Date();
+    return d.toLocaleTimeString('ja-JP');
+  }
+  window.addEventListener('monitor-capture:status', function (ev) {
+    var d = ev.detail || {};
+    var line = stamp() + '  state=' + d.state +
+      (d.code ? '  code=' + d.code : '') +
+      '  queue=' + d.queueSize +
+      '  lastSent=' + (d.lastSentAt || '-') +
+      '  diff=' + (d.lastDiffRatio === null || d.lastDiffRatio === undefined ? '-' : Number(d.lastDiffRatio).toFixed(3)) +
+      (d.message ? '  ' + d.message : '');
+    lines.unshift(line);
+    lines = lines.slice(0, 30);
+    logEl.textContent = lines.join('\n');
+  });
+  setInterval(function () {
+    document.getElementById('clock').textContent = stamp();
+  }, 250);
+</script>
+<script src="../embed/monitor-capture.js"
+  data-endpoint="https://camera-embed-relay.dakutakutakuto.workers.dev"
+  data-device-label="embed-test"></script>
+</body>
+</html>

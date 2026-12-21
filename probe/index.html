@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>カメラ解像度プローブ</title>
+<style>
+  body { font-family: sans-serif; margin: 16px; background: #111; color: #eee; }
+  button { font-size: 20px; padding: 12px 24px; margin: 12px 0; }
+  pre { white-space: pre-wrap; word-break: break-all; font-size: 13px; line-height: 1.5; }
+  video { width: 160px; height: 120px; background: #000; }
+</style>
+</head>
+<body>
+<h1>カメラ解像度プローブ</h1>
+<p>開始ボタンを押すと、指定の形を変えながら内カメを順番に取得し、実際に渡された解像度と端末が申告する対応範囲を表示します。</p>
+<button id="start">開始</button>
+<video id="v" playsinline muted autoplay></video>
+<pre id="out">まだ実行していません</pre>
+<script>
+const out = document.getElementById('out');
+const video = document.getElementById('v');
+function log(s) { out.textContent += '\n' + s; }
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function tryGet(label, constraints) {
+  log('\n--- ' + label + ' ---');
+  log('request: ' + JSON.stringify(constraints));
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia(constraints);
+  } catch (e) {
+    log('ERROR: ' + (e && e.name) + ' ' + (e && e.message));
+    return;
+  }
+  try {
+    video.srcObject = stream;
+    await video.play().catch(() => {});
+    await sleep(900);
+    const track = stream.getVideoTracks()[0];
+    const st = track && track.getSettings ? track.getSettings() : {};
+    log('granted video: ' + video.videoWidth + 'x' + video.videoHeight);
+    log('settings: ' + JSON.stringify({ width: st.width, height: st.height, frameRate: st.frameRate, facingMode: st.facingMode, deviceId: (st.deviceId || '').slice(0, 8) }));
+    if (track && track.getCapabilities) {
+      const cap = track.getCapabilities();
+      log('capabilities width: ' + JSON.stringify(cap.width) + ' height: ' + JSON.stringify(cap.height));
+    }
+  } finally {
+    stream.getTracks().forEach(t => t.stop());
+    video.srcObject = null;
+  }
+}
+
+document.getElementById('start').addEventListener('click', async () => {
+  out.textContent = 'UA: ' + navigator.userAgent;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    log('getUserMedia が使えません');
+    return;
+  }
+  log('ImageCapture: ' + (typeof window.ImageCapture === 'function' ? 'あり' : 'なし'));
+  await tryGet('1 無指定', { audio: false, video: true });
+  await tryGet('2 内カメだけ', { audio: false, video: { facingMode: { ideal: 'user' } } });
+  await tryGet('3 内カメ 横ペア ideal', { audio: false, video: { facingMode: { ideal: 'user' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+  await tryGet('4 内カメ 横ペア exact', { audio: false, video: { facingMode: { exact: 'user' }, width: { exact: 1280 }, height: { exact: 720 } } });
+  await tryGet('5 内カメ 縦ペア exact', { audio: false, video: { facingMode: { exact: 'user' }, width: { exact: 720 }, height: { exact: 1280 } } });
+  await tryGet('6 外カメ 横ペア ideal', { audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+  try {
+    const devs = await navigator.mediaDevices.enumerateDevices();
+    log('\n--- devices ---');
+    devs.filter(d => d.kind === 'videoinput').forEach((d, i) => {
+      log(i + ': ' + d.label + ' [' + (d.deviceId || '').slice(0, 8) + ']');
+    });
+  } catch (e) {
+    log('enumerateDevices ERROR: ' + (e && e.name));
+  }
+  log('\n完了');
+});
+</script>
+</body>
+</html>

@@ -422,41 +422,35 @@
     if (stopped) return;
     emitStatus('requesting_permission', 'OK', 'Requesting camera');
 
-    const minWidth = Math.min(1280, config.width);
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          facingMode: { ideal: 'user' },
-          width: { min: minWidth, ideal: config.width }
-        }
-      });
-    } catch (err) {
-      const name = err && err.name ? err.name : '';
-      if (name === 'OverconstrainedError' || name === 'NotFoundError' || name === 'Overconstrained') {
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            audio: false,
-            video: {
-              facingMode: { ideal: 'user' },
-              width: { ideal: config.width }
-            }
-          });
-        } catch (err2) {
-          const name2 = err2 && err2.name ? err2.name : '';
-          if (name2 === 'NotAllowedError' || name2 === 'SecurityError') {
-            stopCompletely('error', 'PERMISSION_DENIED', 'Camera permission denied');
-          } else {
-            stopCompletely('error', 'CAMERA_NOT_FOUND', 'Camera unavailable');
-          }
+    // iOS Safari は幅だけの指定や min 指定だと最低プリセット (240x320) に
+    // 落ちる事例があるため、標準の横向きペア (幅と高さの両方を ideal で)
+    // を第一候補にする。applyConstraints は iOS で効かない事例がある
+    // (WebKit Bug 212733) ため使わず、取得の試行順で調整する。
+    const pairH = Math.round(config.width * 9 / 16);
+    const candidates = [
+      { width: { ideal: config.width }, height: { ideal: pairH } },
+      { width: { ideal: 1280 }, height: { ideal: 720 } },
+      { width: { ideal: config.width } }
+    ];
+    let lastErr = null;
+    for (let i = 0; i < candidates.length && !stream; i++) {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: Object.assign({ facingMode: { ideal: 'user' } }, candidates[i])
+        });
+      } catch (err) {
+        lastErr = err;
+        const name = err && err.name ? err.name : '';
+        if (name === 'NotAllowedError' || name === 'SecurityError') {
+          stopCompletely('error', 'PERMISSION_DENIED', 'Camera permission denied');
           return;
         }
-      } else if (name === 'NotAllowedError' || name === 'SecurityError') {
-        stopCompletely('error', 'PERMISSION_DENIED', 'Camera permission denied');
-      } else {
-        stopCompletely('error', 'CAMERA_NOT_FOUND', 'Camera unavailable');
       }
-      if (!stream) return;
+    }
+    if (!stream) {
+      stopCompletely('error', 'CAMERA_NOT_FOUND', 'Camera unavailable');
+      return;
     }
 
     if (stopped) {
@@ -492,18 +486,6 @@
 
     try {
       await videoEl.play();
-    } catch (_) {}
-
-    try {
-      const track = stream.getVideoTracks()[0];
-      if (track && typeof track.applyConstraints === 'function') {
-        const settings = typeof track.getSettings === 'function' ? track.getSettings() : {};
-        if (!settings.width || settings.width < minWidth) {
-          await track.applyConstraints({
-            width: { min: minWidth, ideal: config.width }
-          }).catch(function () {});
-        }
-      }
     } catch (_) {}
 
     if (!captureCanvas) {

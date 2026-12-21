@@ -538,11 +538,15 @@
     videoEl.setAttribute('autoplay', '');
     videoEl.muted = true;
     videoEl.playsInline = true;
+    // 映像要素を画面外や 1px にすると WebKit が表示サイズに合わせて
+    // ストリームを縮小する疑いがあるため (プローブで実証: 同じ端末・同じ
+    // 制約でも表示中の要素では 720x1280 が渡った)、要素自体は実サイズで
+    // 描画し、透明度 0 で見えないだけにする。
     videoEl.style.position = 'fixed';
-    videoEl.style.left = '-9999px';
-    videoEl.style.top = '0';
-    videoEl.style.width = '1px';
-    videoEl.style.height = '1px';
+    videoEl.style.right = '0';
+    videoEl.style.bottom = '0';
+    videoEl.style.width = '360px';
+    videoEl.style.height = '640px';
     videoEl.style.opacity = '0';
     videoEl.style.pointerEvents = 'none';
     videoEl.srcObject = stream;

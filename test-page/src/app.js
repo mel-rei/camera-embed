@@ -15,19 +15,9 @@ const els = {
   colorOverlay: document.getElementById('colorOverlay'),
   scCanvas: document.getElementById('scCanvas'),
   scVideo: document.getElementById('scVideo'),
-  resultLabel: document.getElementById('resultLabel'),
   statusBadge: document.getElementById('statusBadge'),
   shutterBtn: document.getElementById('shutterBtn'),
-  retakeBtn: document.getElementById('retakeBtn'),
-  opacityRange: document.getElementById('opacityRange'),
-  opacityValue: document.getElementById('opacityValue'),
-  manualFallback: document.getElementById('manualFallback'),
-  endpointInput: document.getElementById('endpointInput'),
-  tokenInput: document.getElementById('tokenInput'),
-  deviceLabelInput: document.getElementById('deviceLabelInput'),
-  saveSettingsBtn: document.getElementById('saveSettingsBtn'),
-  saveNotice: document.getElementById('saveNotice'),
-  logLine: document.getElementById('logLine')
+  retakeBtn: document.getElementById('retakeBtn')
 };
 
 const camera = new RearCamera(els.cameraVideo);
@@ -37,10 +27,7 @@ const scPlayer = new ScPlayer(els.scCanvas, els.scVideo);
 let modelAvailable = false;
 let hasCapturedPhoto = false;
 let lastShotMeta = null;
-
-function setLog(text) {
-  els.logLine.textContent = text;
-}
+let currentSettings = { endpoint: DEFAULT_ENDPOINT, token: '', deviceLabel: '' };
 
 function setBadge(text) {
   els.statusBadge.textContent = text;
@@ -87,9 +74,7 @@ function loadSettings() {
     }
   }
 
-  els.endpointInput.value = settings.endpoint;
-  els.tokenInput.value = settings.token;
-  els.deviceLabelInput.value = settings.deviceLabel;
+  currentSettings = settings;
   return settings;
 }
 
@@ -100,20 +85,13 @@ function saveSettingsToStorage(settings) {
 }
 
 function getCurrentSettings() {
-  return {
-    endpoint: els.endpointInput.value.trim(),
-    token: els.tokenInput.value.trim(),
-    deviceLabel: els.deviceLabelInput.value.trim().slice(0, 64)
-  };
+  return currentSettings;
 }
 
 function showResult(recognition) {
   const meta = CATEGORY_META[recognition.category] || CATEGORY_META.unknown;
   els.colorOverlay.style.backgroundColor = meta.bgColor;
   els.colorOverlay.classList.remove('hidden');
-
-  els.resultLabel.textContent = meta.labelJa + ' / ' + meta.labelEn;
-  els.resultLabel.classList.remove('hidden');
 
   scPlayer.play(meta.id);
 }
@@ -124,11 +102,10 @@ function resetToCameraView() {
   scPlayer.stop();
   els.photoCanvas.classList.add('hidden');
   els.colorOverlay.classList.add('hidden');
-  els.resultLabel.classList.add('hidden');
   els.cameraVideo.classList.remove('hidden');
   els.retakeBtn.classList.add('hidden');
   els.shutterBtn.disabled = false;
-  setBadge(modelAvailable ? '認識準備完了' : '手動モード待機中');
+  setBadge('認識準備完了');
 }
 
 async function uploadTestResult(shotMeta, recognition) {
@@ -137,11 +114,9 @@ async function uploadTestResult(shotMeta, recognition) {
   // トークンは中継側で付与される。直接 Apps Script へ送る場合は従来どおり
   // トークン入力が必要（受付が AUTH_FAILED を返す）。
   if (!settings.endpoint) {
-    setLog('保存先URL未設定のため画面表示のみ実行しました');
     return;
   }
   if (!/^https:\/\//i.test(settings.endpoint)) {
-    setLog('保存先URLはHTTPSである必要があります');
     return;
   }
 
@@ -163,7 +138,6 @@ async function uploadTestResult(shotMeta, recognition) {
 
   const controller = new AbortController();
   const tid = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
-  setLog('Driveへ保存中...');
 
   try {
     const res = await fetch(settings.endpoint, {
@@ -178,15 +152,11 @@ async function uploadTestResult(shotMeta, recognition) {
     let json = null;
     try { json = JSON.parse(text); } catch (_) {}
 
-    if (json && json.ok === true) {
-      setLog('Driveへ保存完了（分類: ' + recognition.label_ja + '）');
-    } else if (json && json.code === 'AUTH_FAILED') {
-      setLog('保存失敗: トークン認証エラー');
-    } else {
-      setLog('保存失敗: ' + (json && json.code ? json.code : 'HTTP ' + res.status));
+    if (!json || json.ok !== true) {
+      console.warn('保存失敗', json && json.code ? json.code : 'HTTP ' + res.status);
     }
   } catch (err) {
-    setLog('保存失敗: 通信エラーまたはタイムアウト');
+    console.warn('保存失敗: 通信エラーまたはタイムアウト');
   } finally {
     clearTimeout(tid);
   }
@@ -212,76 +182,17 @@ function handleShutter() {
       setBadge('判定: ' + recognition.label_ja + '（検出数 ' + recognition.raw_detections.length + '）');
       showResult(recognition);
       uploadTestResult(lastShotMeta, recognition);
-    } else {
-      setBadge('手動分類ボタンを選択してください');
-      setLog('撮影完了。下の分類ボタンから種類を選んでください');
     }
   } catch (err) {
-    setLog('撮影エラー: ' + (err && err.message ? err.message : String(err)));
+    console.warn('撮影エラー', err);
   }
-}
-
-function handleManualCategory(category) {
-  if (!hasCapturedPhoto) {
-    try {
-      const dim = camera.captureToCanvas(els.photoCanvas, 1024);
-      lastShotMeta = {
-        width: dim.width,
-        height: dim.height,
-        capturedAt: new Date().toISOString()
-      };
-      hasCapturedPhoto = true;
-      els.cameraVideo.classList.add('hidden');
-      els.photoCanvas.classList.remove('hidden');
-      els.retakeBtn.classList.remove('hidden');
-      els.shutterBtn.disabled = true;
-    } catch (err) {
-      setLog('先に撮影できる状態にしてください');
-      return;
-    }
-  }
-
-  const meta = CATEGORY_META[category] || CATEGORY_META.unknown;
-  const recognition = {
-    category: meta.id,
-    label_ja: meta.labelJa,
-    label_en: meta.labelEn,
-    confidence: 1.0,
-    model_name: 'manual-fallback',
-    selection_mode: 'manual',
-    raw_detections: []
-  };
-
-  setBadge('手動選択: ' + meta.labelJa);
-  showResult(recognition);
-  uploadTestResult(lastShotMeta, recognition);
 }
 
 async function bootstrap() {
   loadSettings();
 
-  els.opacityRange.addEventListener('input', () => {
-    const val = Number(els.opacityRange.value) || 0;
-    els.opacityValue.textContent = val + '%';
-    scPlayer.setOpacity(val / 100);
-  });
-
-  els.saveSettingsBtn.addEventListener('click', () => {
-    const s = getCurrentSettings();
-    saveSettingsToStorage(s);
-    els.saveNotice.textContent = '保存しました';
-    setTimeout(() => { els.saveNotice.textContent = ''; }, 2000);
-  });
-
   els.shutterBtn.addEventListener('click', handleShutter);
   els.retakeBtn.addEventListener('click', resetToCameraView);
-
-  const manualButtons = els.manualFallback.querySelectorAll('button[data-category]');
-  for (const btn of manualButtons) {
-    btn.addEventListener('click', () => {
-      handleManualCategory(btn.getAttribute('data-category'));
-    });
-  }
 
   window.addEventListener('pagehide', () => {
     scPlayer.stop();
@@ -289,13 +200,12 @@ async function bootstrap() {
   });
 
   await scPlayer.init();
+  scPlayer.setOpacity(0.75);
 
   try {
     await camera.start();
-    els.shutterBtn.disabled = false;
   } catch (err) {
     setBadge('カメラ起動失敗');
-    setLog(err && err.message ? err.message : 'カメラを起動できませんでした');
     return;
   }
 
@@ -303,13 +213,11 @@ async function bootstrap() {
     setBadge('検出モデル読込中...');
     await recognizer.init();
     modelAvailable = true;
+    els.shutterBtn.disabled = false;
     setBadge('認識準備完了');
-    setLog('撮影ボタンを押すと外カメで撮影・認識します');
   } catch (err) {
     modelAvailable = false;
-    els.manualFallback.classList.remove('hidden');
-    setBadge('手動モード（モデル読込失敗）');
-    setLog('モデル読込失敗のため手動分類モードへ切り替えました');
+    setBadge('モデル読込失敗');
   }
 }
 

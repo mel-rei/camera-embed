@@ -489,17 +489,16 @@
     if (stopped) return;
     emitStatus('requesting_permission', 'OK', 'Requesting camera');
 
-    // 候補は「実際に渡されたサイズを測ってから決める」。プローブ実証
-    // (同じ iPhone 16e / Safari, 自動開始): 内カメに 1280x720 ペア ideal
-    // を渡すと 720x1280 が返る。一方、大きな ideal を最初に置くと最低
-    // プリセット (180x320 等) に落ちたまま成功扱いになる事があるため、
-    // 実証済みの 1280x720 を先頭にし、渡された寸法が小さい候補は破棄
-    // して次を試す。applyConstraints は iOS で効かない事例がある
-    // (WebKit Bug 212733) ため使わない。
+    // 候補は「実際に渡されたサイズを測ってから決める」。大きい候補から
+    // 試し、渡された寸法が小さい候補は破棄して次へ進む (最低プリセット
+    // に落ちたまま成功扱いになる事があるため)。プローブ実証 (同じ
+    // iPhone 16e / Safari, 自動開始): 内カメに 1280x720 ペア ideal を
+    // 渡すと 720x1280 が返る。applyConstraints は iOS で効かない事例が
+    // ある (WebKit Bug 212733) ため使わない。
     const pairH = Math.round(config.width * 9 / 16);
     const candidates = [
-      { width: { ideal: 1280 }, height: { ideal: 720 } },
       { width: { ideal: config.width }, height: { ideal: pairH } },
+      { width: { ideal: 1280 }, height: { ideal: 720 } },
       { width: { ideal: config.width } }
     ];
 

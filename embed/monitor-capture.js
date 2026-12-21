@@ -477,41 +477,84 @@
     if (stopped) return;
     emitStatus('requesting_permission', 'OK', 'Requesting camera');
 
-    // iOS Safari は幅だけの指定や min 指定だと最低プリセット (240x320) に
-    // 落ちる事例があるため、標準の横向きペア (幅と高さの両方を ideal で)
-    // を第一候補にする。applyConstraints は iOS で効かない事例がある
-    // (WebKit Bug 212733) ため使わず、取得の試行順で調整する。
+    // 候補は「実際に渡されたサイズを測ってから決める」。プローブ実証
+    // (同じ iPhone 16e / Safari, 自動開始): 内カメに 1280x720 ペア ideal
+    // を渡すと 720x1280 が返る。一方、大きな ideal を最初に置くと最低
+    // プリセット (180x320 等) に落ちたまま成功扱いになる事があるため、
+    // 実証済みの 1280x720 を先頭にし、渡された寸法が小さい候補は破棄
+    // して次を試す。applyConstraints は iOS で効かない事例がある
+    // (WebKit Bug 212733) ため使わない。
     const pairH = Math.round(config.width * 9 / 16);
     const candidates = [
-      { width: { ideal: config.width }, height: { ideal: pairH } },
       { width: { ideal: 1280 }, height: { ideal: 720 } },
+      { width: { ideal: config.width }, height: { ideal: pairH } },
       { width: { ideal: config.width } }
     ];
-    let lastErr = null;
-    for (let i = 0; i < candidates.length && !stream; i++) {
+
+    function makeVideoEl(s) {
+      const el = document.createElement('video');
+      el.setAttribute('playsinline', '');
+      el.setAttribute('muted', '');
+      el.setAttribute('autoplay', '');
+      el.muted = true;
+      el.playsInline = true;
+      // 映像要素は実サイズで描画し、透明度 0 で見えないだけにする
+      // (画面外や 1px だと WebKit が縮小する疑いがあるため)。
+      el.style.position = 'fixed';
+      el.style.right = '0';
+      el.style.bottom = '0';
+      el.style.width = '360px';
+      el.style.height = '640px';
+      el.style.opacity = '0';
+      el.style.pointerEvents = 'none';
+      el.srcObject = s;
+      (document.body || document.documentElement).appendChild(el);
+      return el;
+    }
+
+    let chosen = null;
+    for (let i = 0; i < candidates.length; i++) {
+      let s = null;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
+        s = await navigator.mediaDevices.getUserMedia({
           audio: false,
           video: Object.assign({ facingMode: { ideal: 'user' } }, candidates[i])
         });
       } catch (err) {
-        lastErr = err;
         const name = err && err.name ? err.name : '';
         if (name === 'NotAllowedError' || name === 'SecurityError') {
           stopCompletely('error', 'PERMISSION_DENIED', 'Camera permission denied');
           return;
         }
+        continue;
       }
+      if (stopped) {
+        s.getTracks().forEach(function (t) { try { t.stop(); } catch (_) {} });
+        return;
+      }
+      const el = makeVideoEl(s);
+      try { await el.play(); } catch (_) {}
+      await new Promise(function (r) { setTimeout(r, 900); });
+      const vw = el.videoWidth || 0;
+      const vh = el.videoHeight || 0;
+      const isLast = i === candidates.length - 1;
+      if (isLast || !vw || (vw >= 640 && vh >= 640)) {
+        chosen = { stream: s, el: el };
+        break;
+      }
+      s.getTracks().forEach(function (t) { try { t.stop(); } catch (_) {} });
+      try {
+        el.pause();
+        el.srcObject = null;
+        if (el.parentNode) el.parentNode.removeChild(el);
+      } catch (_) {}
     }
-    if (!stream) {
+    if (!chosen) {
       stopCompletely('error', 'CAMERA_NOT_FOUND', 'Camera unavailable');
       return;
     }
-
-    if (stopped) {
-      releaseCamera();
-      return;
-    }
+    stream = chosen.stream;
+    videoEl = chosen.el;
 
     const tracks = stream.getVideoTracks();
     if (tracks.length > 0) {
@@ -531,31 +574,6 @@
     } catch (_) {
       imageCapture = null;
     }
-
-    videoEl = document.createElement('video');
-    videoEl.setAttribute('playsinline', '');
-    videoEl.setAttribute('muted', '');
-    videoEl.setAttribute('autoplay', '');
-    videoEl.muted = true;
-    videoEl.playsInline = true;
-    // 映像要素を画面外や 1px にすると WebKit が表示サイズに合わせて
-    // ストリームを縮小する疑いがあるため (プローブで実証: 同じ端末・同じ
-    // 制約でも表示中の要素では 720x1280 が渡った)、要素自体は実サイズで
-    // 描画し、透明度 0 で見えないだけにする。
-    videoEl.style.position = 'fixed';
-    videoEl.style.right = '0';
-    videoEl.style.bottom = '0';
-    videoEl.style.width = '360px';
-    videoEl.style.height = '640px';
-    videoEl.style.opacity = '0';
-    videoEl.style.pointerEvents = 'none';
-    videoEl.srcObject = stream;
-
-    (document.body || document.documentElement).appendChild(videoEl);
-
-    try {
-      await videoEl.play();
-    } catch (_) {}
 
     if (!captureCanvas) {
       captureCanvas = document.createElement('canvas');

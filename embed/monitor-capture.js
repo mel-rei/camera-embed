@@ -442,6 +442,13 @@
         shot = photoShot;
       }
       if (!shot) return;
+      if (!prevLuma) {
+        emitStatus('running', 'OK',
+          'Shot sizes canvas=' + (canvasShot ? canvasShot.width + 'x' + canvasShot.height : 'null') +
+          ' photo=' + (photoShot ? photoShot.width + 'x' + photoShot.height : 'null') +
+          ' chosen=' + shot.width + 'x' + shot.height +
+          ' stream=' + (videoEl.videoWidth || 0) + 'x' + (videoEl.videoHeight || 0));
+      }
 
       const key = generateUuid();
       const capturedAt = new Date().toISOString();

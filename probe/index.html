@@ -51,6 +51,13 @@ async function tryGet(label, constraints) {
   }
 }
 
+window.addEventListener('DOMContentLoaded', async () => {
+  out.textContent = 'UA: ' + navigator.userAgent;
+  log('（自動開始テスト: タップする前に表示される結果です）');
+  await tryGet('0 自動開始・内カメ横ペア ideal', { audio: false, video: { facingMode: { ideal: 'user' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+  log('\n自動開始テスト完了。次に「開始」ボタンを押してください');
+});
+
 document.getElementById('start').addEventListener('click', async () => {
   out.textContent = 'UA: ' + navigator.userAgent;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {

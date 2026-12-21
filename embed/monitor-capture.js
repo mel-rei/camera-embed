@@ -432,7 +432,15 @@
         return;
       }
 
-      const shot = (await capturePhotoBase64()) || captureJpegBase64();
+      // 静止画 (ImageCapture) と映像からの切り出しの両方を撮り、大きい
+      // 方を送る。環境によってどちらが大きいか逆転するため
+      // (例: ストリーム 720x1280 でも takePhoto が 320x569 の事がある)。
+      const canvasShot = captureJpegBase64();
+      const photoShot = await capturePhotoBase64();
+      let shot = canvasShot;
+      if (photoShot && (!shot || photoShot.width * photoShot.height > shot.width * shot.height)) {
+        shot = photoShot;
+      }
       if (!shot) return;
 
       const key = generateUuid();

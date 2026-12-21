@@ -2,6 +2,13 @@
 
 GitHub Pages（静的配信）＋ Google Apps Script（受付）＋ Google Drive（保存）の費用ゼロ構成です。
 
+本番稼働中の構成（2026-12-21 完成版）:
+
+- 配信: https://mel-rei.github.io/camera-embed/ （このリポジトリの GitHub Pages）
+- 中継: https://camera-embed-relay.dakutakutakuto.workers.dev （Cloudflare Worker、トークンは中継のシークレット側のみ）
+- 保存先: Google Drive の「SC用」フォルダ配下（captures / test-results の日付フォルダ）
+- 内カメ撮影は iPhone 16e / Safari で 1080x1920 の到達を確認済み
+
 ## 1. ディレクトリ構成
 
 - gas/Code.gs : Google Apps Script 受付コード
@@ -40,21 +47,18 @@ GitHub Pages（静的配信）＋ Google Apps Script（受付）＋ Google Drive
 
 HTTPS で公開されているホスト側サイトの HTML に以下の1行を追加します。
 
+本番（中継経由、トークン不要）の差し込みはこの1行です。そのままコピーして使えます。
+
 ```html
 <script
-  src="[https://ユーザー名.github.io/リポジトリ名/embed/monitor-capture.js](https://ユーザー名.github.io/リポジトリ名/embed/monitor-capture.js)"
-  data-endpoint="[https://script.google.com/macros/s/あなたのID/exec](https://script.google.com/macros/s/あなたのID/exec)"
-  data-token="ALLOWED_TOKENSに設定した値"
-  data-interval-ms="5000"
-  data-width="1920"
-  data-quality="0.85"
-  data-diff-threshold="0.03"
-  data-force-send-ms="30000"
+  src="https://mel-rei.github.io/camera-embed/embed/monitor-capture.js"
+  data-endpoint="https://camera-embed-relay.dakutakutakuto.workers.dev"
   data-device-label="phone-01"
   async
 ></script>
-
 ```
+
+任意の設定（省略時は右の初期値）: data-interval-ms=5000 / data-width=1920 / data-quality=0.85 / data-diff-threshold=0.03 / data-diff-pixel-delta=15 / data-force-send-ms=30000 / data-max-queue=10。中継を使わず受付へ直接送る構成では data-token に ALLOWED_TOKENS の値を追加します（第7節参照）。
 
 動作仕様:
 

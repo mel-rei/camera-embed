@@ -55,6 +55,8 @@
   let lastSentTs = 0;
   let lastDiffRatio = null;
   let queueCountCache = 0;
+  let imageCapture = null;
+  let photoAnnounced = false;
   let dbPromise = null;
 
   function emitStatus(state, code, message) {
@@ -203,6 +205,7 @@
   }
 
   function releaseCamera() {
+    imageCapture = null;
     if (stream) {
       const tracks = stream.getTracks();
       for (let i = 0; i < tracks.length; i++) {
@@ -316,6 +319,58 @@
     };
   }
 
+  // ImageCapture.takePhoto は映像ストリームとは別経路の静止画取得で、
+  // ストリーム解像度を超える写真が返る環境がある。失敗したら一度だけ
+  // 試して通常の canvas 経路に戻る。
+  async function capturePhotoBase64() {
+    if (!imageCapture || typeof imageCapture.takePhoto !== 'function') return null;
+    let blob;
+    try {
+      blob = await imageCapture.takePhoto();
+    } catch (_) {
+      imageCapture = null;
+      return null;
+    }
+    if (!blob || !blob.size) {
+      imageCapture = null;
+      return null;
+    }
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise(function (resolve, reject) {
+        const i = new Image();
+        i.onload = function () { resolve(i); };
+        i.onerror = function () { reject(new Error('photo decode failed')); };
+        i.src = url;
+      });
+      const iw = img.naturalWidth;
+      const ih = img.naturalHeight;
+      if (!iw || !ih) return null;
+      const targetW = Math.min(config.width, iw);
+      const targetH = Math.max(1, Math.round((ih * targetW) / iw));
+      if (captureCanvas.width !== targetW || captureCanvas.height !== targetH) {
+        captureCanvas.width = targetW;
+        captureCanvas.height = targetH;
+      }
+      captureCtx.drawImage(img, 0, 0, targetW, targetH);
+      const dataUrl = captureCanvas.toDataURL('image/jpeg', config.quality);
+      const commaIdx = dataUrl.indexOf(',');
+      if (!photoAnnounced) {
+        photoAnnounced = true;
+        emitStatus('running', 'OK', 'Photo capture ' + targetW + 'x' + targetH);
+      }
+      return {
+        width: targetW,
+        height: targetH,
+        base64: commaIdx !== -1 ? dataUrl.slice(commaIdx + 1) : dataUrl
+      };
+    } catch (_) {
+      return null;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
   async function processOneQueued() {
     let items = [];
     try {
@@ -377,7 +432,7 @@
         return;
       }
 
-      const shot = captureJpegBase64();
+      const shot = (await capturePhotoBase64()) || captureJpegBase64();
       if (!shot) return;
 
       const key = generateUuid();
@@ -465,6 +520,16 @@
           emitStatus('error', 'CAMERA_NOT_FOUND', 'Camera track ended');
         }
       });
+    }
+
+    imageCapture = null;
+    photoAnnounced = false;
+    try {
+      if (typeof window.ImageCapture === 'function' && tracks.length > 0) {
+        imageCapture = new ImageCapture(tracks[0]);
+      }
+    } catch (_) {
+      imageCapture = null;
     }
 
     videoEl = document.createElement('video');

@@ -21,6 +21,10 @@
   }
 
   function clampNum(val, fallback, min, max) {
+    // 属性が無い場合 getAttribute は null を返し、Number(null) は 0 に
+    // なるため、そのままでは下限値に張り付いてしまう (幅 320 固定の
+    // 原因だった)。未指定は fallback を使う。
+    if (val === null || val === undefined || val === '') return fallback;
     const n = Number(val);
     if (!Number.isFinite(n)) return fallback;
     return Math.min(max, Math.max(min, n));
@@ -442,13 +446,6 @@
         shot = photoShot;
       }
       if (!shot) return;
-      if (!prevLuma) {
-        emitStatus('running', 'OK',
-          'Shot sizes canvas=' + (canvasShot ? canvasShot.width + 'x' + canvasShot.height : 'null') +
-          ' photo=' + (photoShot ? photoShot.width + 'x' + photoShot.height : 'null') +
-          ' chosen=' + shot.width + 'x' + shot.height +
-          ' stream=' + (videoEl.videoWidth || 0) + 'x' + (videoEl.videoHeight || 0));
-      }
 
       const key = generateUuid();
       const capturedAt = new Date().toISOString();

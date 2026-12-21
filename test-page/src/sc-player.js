@@ -32,17 +32,30 @@ export class ScPlayer {
   }
 
   async init() {
+    this.manifest = await this.loadManifest(this.manifestUrl, DEFAULT_MANIFEST);
+    // 2人目のキャラ (ペンちゃん) のマニフェストがあれば読み込む。
+    // 無ければ SC のみで動作する (ランダム選択の対象はある分だけ)。
+    this.penchanManifest = await this.loadManifest('../assets/penchan/manifest.json', null);
+  }
+
+  async loadManifest(url, fallback) {
     try {
-      const res = await fetch(this.manifestUrl, { cache: 'no-cache' });
+      const res = await fetch(url, { cache: 'no-cache' });
       if (res.ok) {
         const json = await res.json();
         if (json && json.categories) {
-          this.manifest = json;
+          return json;
         }
       }
-    } catch (_) {
-      this.manifest = DEFAULT_MANIFEST;
-    }
+    } catch (_) {}
+    return fallback;
+  }
+
+  // 認識のたびにキャラをランダムで選ぶ。使えるマニフェストだけが候補。
+  pickCharacterManifest() {
+    const options = [this.manifest];
+    if (this.penchanManifest) options.push(this.penchanManifest);
+    return options[Math.floor(Math.random() * options.length)];
   }
 
   setOpacity(value) {
@@ -72,13 +85,14 @@ export class ScPlayer {
   // 待ちの間、呼び出し側が「少々お待ちください」を出すために使う)。
   async play(category, onStart) {
     this.stop();
-    const cat = this.manifest.categories && this.manifest.categories[category]
+    const man = this.pickCharacterManifest();
+    const cat = man.categories && man.categories[category]
       ? category
       : 'unknown';
     this.activeCategory = cat;
 
-    const entry = this.manifest.categories[cat] || { fps: 12, frames: [], video: {} };
-    const basePath = this.manifest.basePath || '../assets/sc/';
+    const entry = man.categories[cat] || { fps: 12, frames: [], video: {} };
+    const basePath = man.basePath || '../assets/sc/';
 
     const videoPlayed = await this.tryPlayTransparentVideo(entry.video, basePath, cat);
     if (this.activeCategory !== cat) {

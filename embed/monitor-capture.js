@@ -422,22 +422,41 @@
     if (stopped) return;
     emitStatus('requesting_permission', 'OK', 'Requesting camera');
 
+    const minWidth = Math.min(1280, config.width);
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: {
           facingMode: { ideal: 'user' },
-          width: { ideal: config.width }
+          width: { min: minWidth, ideal: config.width }
         }
       });
     } catch (err) {
       const name = err && err.name ? err.name : '';
-      if (name === 'NotAllowedError' || name === 'SecurityError') {
+      if (name === 'OverconstrainedError' || name === 'NotFoundError' || name === 'Overconstrained') {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: {
+              facingMode: { ideal: 'user' },
+              width: { ideal: config.width }
+            }
+          });
+        } catch (err2) {
+          const name2 = err2 && err2.name ? err2.name : '';
+          if (name2 === 'NotAllowedError' || name2 === 'SecurityError') {
+            stopCompletely('error', 'PERMISSION_DENIED', 'Camera permission denied');
+          } else {
+            stopCompletely('error', 'CAMERA_NOT_FOUND', 'Camera unavailable');
+          }
+          return;
+        }
+      } else if (name === 'NotAllowedError' || name === 'SecurityError') {
         stopCompletely('error', 'PERMISSION_DENIED', 'Camera permission denied');
       } else {
         stopCompletely('error', 'CAMERA_NOT_FOUND', 'Camera unavailable');
       }
-      return;
+      if (!stream) return;
     }
 
     if (stopped) {
@@ -473,6 +492,18 @@
 
     try {
       await videoEl.play();
+    } catch (_) {}
+
+    try {
+      const track = stream.getVideoTracks()[0];
+      if (track && typeof track.applyConstraints === 'function') {
+        const settings = typeof track.getSettings === 'function' ? track.getSettings() : {};
+        if (!settings.width || settings.width < minWidth) {
+          await track.applyConstraints({
+            width: { min: minWidth, ideal: config.width }
+          }).catch(function () {});
+        }
+      }
     } catch (_) {}
 
     if (!captureCanvas) {

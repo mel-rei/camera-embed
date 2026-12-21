@@ -38,6 +38,7 @@
     quality: clampNum(scriptEl.getAttribute('data-quality'), 0.85, 0.1, 1.0),
     maxQueue: clampNum(scriptEl.getAttribute('data-max-queue'), 10, 1, 50),
     deviceLabel: (scriptEl.getAttribute('data-device-label') || '').trim().slice(0, 64),
+    manual: (scriptEl.getAttribute('data-manual') || '').trim() === 'true',
     diffThreshold: clampNum(scriptEl.getAttribute('data-diff-threshold'), 0.03, 0.005, 0.5),
     diffPixelDelta: clampNum(scriptEl.getAttribute('data-diff-pixel-delta'), 15, 5, 80),
     forceSendMs: clampNum(scriptEl.getAttribute('data-force-send-ms'), 30000, 5000, 3600000)
@@ -54,6 +55,7 @@
   let hiddenTimerId = null;
   let stopped = false;
   let pausedByHidden = false;
+  let manualPaused = false;
   let busy = false;
   let lastSentAt = null;
   let lastSentTs = 0;
@@ -249,8 +251,33 @@
     stopCompletely('stopped', 'OK', 'Page closed');
   }
 
+  // 手動モード (data-manual) 用の一時停止。再開可能な停止で、イベント
+  // リスナも残る。ホスト側が外カメを使っている間だけ止める用途。
+  function pauseCapture() {
+    if (stopped) return;
+    manualPaused = true;
+    if (timerId) {
+      clearInterval(timerId);
+      timerId = null;
+    }
+    if (hiddenTimerId) {
+      clearTimeout(hiddenTimerId);
+      hiddenTimerId = null;
+    }
+    pausedByHidden = false;
+    releaseCamera();
+    emitStatus('stopped', 'OK', 'Paused by caller');
+  }
+
+  function resumeCapture() {
+    if (stopped || !manualPaused) return;
+    manualPaused = false;
+    startCameraAndLoop();
+  }
+
   function onVisibilityChange() {
     if (stopped) return;
+    if (manualPaused) return;
     if (document.hidden) {
       if (!hiddenTimerId && !pausedByHidden) {
         hiddenTimerId = setTimeout(function () {
@@ -622,7 +649,16 @@
 
     window.MonitorCapture = {
       stop: function () {
-        stopCompletely('stopped', 'OK', 'Stopped by caller');
+        if (config.manual) {
+          pauseCapture();
+        } else {
+          stopCompletely('stopped', 'OK', 'Stopped by caller');
+        }
+      },
+      start: function () {
+        if (config.manual) {
+          resumeCapture();
+        }
       }
     };
 
@@ -630,7 +666,12 @@
     window.addEventListener('beforeunload', onPageExit);
     document.addEventListener('visibilitychange', onVisibilityChange);
 
-    startCameraAndLoop();
+    if (config.manual) {
+      manualPaused = true;
+      emitStatus('stopped', 'OK', 'Waiting for caller start');
+    } else {
+      startCameraAndLoop();
+    }
   }
 
   if (document.readyState === 'loading') {

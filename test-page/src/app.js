@@ -97,17 +97,24 @@ function showResult(recognition, onDanceStart) {
   scPlayer.play(meta.id, onDanceStart);
 }
 
-function resetToCameraView() {
+async function resetToCameraView() {
   shotSeq++;
   hasCapturedPhoto = false;
   lastShotMeta = null;
   scPlayer.stop();
+  if (window.MonitorCapture) window.MonitorCapture.stop();
   els.photoCanvas.classList.add('hidden');
   els.colorOverlay.classList.add('hidden');
   els.cameraVideo.classList.remove('hidden');
   els.retakeBtn.classList.add('hidden');
-  els.shutterBtn.disabled = false;
-  setBadge('認識準備完了');
+  els.shutterBtn.disabled = true;
+  try {
+    await camera.start();
+    els.shutterBtn.disabled = false;
+    setBadge('認識準備完了');
+  } catch (err) {
+    setBadge('カメラ起動失敗');
+  }
 }
 
 async function uploadTestResult(shotMeta, recognition) {
@@ -179,6 +186,11 @@ function handleShutter() {
     els.retakeBtn.classList.remove('hidden');
     els.shutterBtn.disabled = true;
 
+    // 外カメを止めてから内カメを起動する (同時起動を避ける)。
+    // 内カメは結果表示中 (踊っている間) だけ動く。
+    camera.stop();
+    if (window.MonitorCapture) window.MonitorCapture.start();
+
     if (modelAvailable) {
       const myShot = ++shotSeq;
       setBadge('少々お待ちください');
@@ -204,6 +216,7 @@ async function bootstrap() {
   window.addEventListener('pagehide', () => {
     scPlayer.stop();
     camera.stop();
+    if (window.MonitorCapture) window.MonitorCapture.stop();
   });
 
   await scPlayer.init();

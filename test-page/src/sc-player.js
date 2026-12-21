@@ -32,30 +32,17 @@ export class ScPlayer {
   }
 
   async init() {
-    this.manifest = await this.loadManifest(this.manifestUrl, DEFAULT_MANIFEST);
-    // 2人目のキャラ (ペンちゃん) のマニフェストがあれば読み込む。
-    // 無ければ SC のみで動作する (ランダム選択の対象はある分だけ)。
-    this.penchanManifest = await this.loadManifest('../assets/penchan/manifest.json', null);
-  }
-
-  async loadManifest(url, fallback) {
     try {
-      const res = await fetch(url, { cache: 'no-cache' });
+      const res = await fetch(this.manifestUrl, { cache: 'no-cache' });
       if (res.ok) {
         const json = await res.json();
         if (json && json.categories) {
-          return json;
+          this.manifest = json;
         }
       }
-    } catch (_) {}
-    return fallback;
-  }
-
-  // 認識のたびにキャラをランダムで選ぶ。使えるマニフェストだけが候補。
-  pickCharacterManifest() {
-    const options = [this.manifest];
-    if (this.penchanManifest) options.push(this.penchanManifest);
-    return options[Math.floor(Math.random() * options.length)];
+    } catch (_) {
+      this.manifest = DEFAULT_MANIFEST;
+    }
   }
 
   setOpacity(value) {
@@ -85,14 +72,23 @@ export class ScPlayer {
   // 待ちの間、呼び出し側が「少々お待ちください」を出すために使う)。
   async play(category, onStart) {
     this.stop();
-    const man = this.pickCharacterManifest();
-    const cat = man.categories && man.categories[category]
+    // キャラセットが複数ある場合は再生のたびにランダムで1つ選ぶ
+    // (SC が既定、manifest.characters に追加分が入る)。
+    const sets = [this.manifest];
+    if (this.manifest.characters && typeof this.manifest.characters === 'object') {
+      for (const s of Object.values(this.manifest.characters)) {
+        if (s && s.categories) sets.push(s);
+      }
+    }
+    const set = sets[Math.floor(Math.random() * sets.length)] || this.manifest;
+
+    const cat = set.categories && set.categories[category]
       ? category
       : 'unknown';
     this.activeCategory = cat;
 
-    const entry = man.categories[cat] || { fps: 12, frames: [], video: {} };
-    const basePath = man.basePath || '../assets/sc/';
+    const entry = set.categories[cat] || { fps: 12, frames: [], video: {} };
+    const basePath = set.basePath || this.manifest.basePath || '../assets/sc/';
 
     const videoPlayed = await this.tryPlayTransparentVideo(entry.video, basePath, cat);
     if (this.activeCategory !== cat) {

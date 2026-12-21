@@ -59,7 +59,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 });
 
 document.getElementById('start').addEventListener('click', async () => {
-  out.textContent = 'UA: ' + navigator.userAgent;
+  log('\n===== ボタン開始テスト =====');
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     log('getUserMedia が使えません');
     return;
